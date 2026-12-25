@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أثر طيب</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef4f1;--card:#fff;--ink:#14332d;--soft:#55706a;--main:#17655a;--on:#fff;--line:#cbded7}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1f1c;--card:#16302b;--ink:#e8f3ef;--soft:#a3bdb6;--main:#7fcbb8;--on:#08201b;--line:#2b4a43}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 Tajawal,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 16px}
+h1{font:700 46px Amiri,serif;margin:0;text-align:center}
+header p{text-align:center;color:var(--soft);margin:0 0 24px}
+form,article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+label{display:block;font-weight:700;margin-bottom:12px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:4px}
+button{font:700 16px Tajawal,sans-serif;background:var(--main);color:var(--on);border:0;border-radius:10px;padding:10px 18px;cursor:pointer}
+button:disabled{opacity:.55}
+form button{width:100%}
+h2{font:700 28px Amiri,serif;margin:0}
+.aya{font:22px/2.1 Amiri,serif;text-align:center;margin:10px 0}
+article p{overflow-wrap:anywhere}
+#msg{text-align:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>أثر طيب</h1>
+<p>سجّل اسم من فقدت، وخلّي الناس تدعي له</p>
+</header>
+
+<form id="form">
+<label>اسم المتوفى
+<input id="name" required maxlength="60"></label>
+<label>الآية
+<select id="aya"></select></label>
+<label>الدعاء
+<textarea id="dua" rows="3" required maxlength="300">اللهم اغفر له وارحمه، وعافه واعف عنه، وأكرم نزله ووسّع مدخله</textarea></label>
+<button id="send">سجّل الاسم</button>
+<p id="msg" role="status"></p>
+</form>
+
+<div id="list"></div>
+</main>
+
+<script>
+/* ====== حطي بيانات Supabase هنا ====== */
+const URL_ = "https://ehrmdgzzlpbuafsgpsrn.supabase.co";
+const KEY  = "sb_publishable_NdpFwvg6gNXoOfp78cw9dg_Rxv1RHCZ";
+/* ===================================== */
+
+const AYAT = [
+ "يَا أَيَّتُهَا النَّفْسُ الْمُطْمَئِنَّةُ ۝ ارْجِعِي إِلَىٰ رَبِّكِ رَاضِيَةً مَّرْضِيَّةً",
+ "الَّذِينَ إِذَا أَصَابَتْهُم مُّصِيبَةٌ قَالُوا إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ",
+ "كُلُّ مَنْ عَلَيْهَا فَانٍ ۝ وَيَبْقَىٰ وَجْهُ رَبِّكَ ذُو الْجَلَالِ وَالْإِكْرَامِ",
+ "رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ"
+];
+
+const $ = id => document.getElementById(id);
+const ready = URL_.startsWith("https://");
+AYAT.forEach((a,i)=>$("aya").add(new Option(a.slice(0,38)+"…",i)));
+
+function api(path, body){
+  return fetch(URL_.replace(/\/$/,"")+"/rest/v1/"+path,{
+    method: body ? "POST" : "GET",
+    headers:{apikey:KEY,"Content-Type":"application/json"},
+    body: body && JSON.stringify(body)
+  }).then(r=>{ if(!r.ok) throw new Error(r.status); return r; });
+}
+
+function el(tag,text,cls){
+  const e=document.createElement(tag);
+  e.textContent=text; if(cls) e.className=cls;
+  return e;
+}
+
+function card(p){
+  const c=document.createElement("article");
+  const b=el("button","");
+  const key="prayed-"+p.id;
+  let done=false, count=p.prayers;
+  try{done=!!localStorage.getItem(key)}catch(e){}
+  const draw=()=>{b.textContent=(done?"دعوت له":"ادعُ له")+" ("+count+")"; b.disabled=done;};
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{
+      await api("rpc/pray",{row_id:p.id});
+      count++; done=true;
+      try{localStorage.setItem(key,"1")}catch(e){}
+    }catch(e){ $("msg").textContent="حصلت مشكلة، جرّب تاني"; }
+    draw();
+  };
+  draw();
+  c.append(el("h2",p.name), el("p",AYAT[p.aya]||"","aya"), el("p",p.dua), b);
+  return c;
+}
+
+async function load(){
+  try{
+    const rows=await (await api("memorials?select=id,name,aya,dua,prayers&order=id.desc&limit=100")).json();
+    $("list").replaceChildren(...rows.map(card));
+    if(!rows.length) $("list").append(el("p","لسه مفيش أسماء. سجّل أول اسم."));
+  }catch(e){
+    $("list").textContent="تعذّر تحميل الأسماء، حدّث الصفحة.";
+  }
+}
+
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  const name=$("name").value.trim(), dua=$("dua").value.trim();
+  if(!name||!dua) return;
+  $("send").disabled=true;
+  try{
+    await api("memorials",{name,dua,aya:Number($("aya").value)});
+    $("form").reset();
+    $("msg").textContent="تم التسجيل، وهيظهر الاسم بعد المراجعة.";
+  }catch(err){
+    $("msg").textContent="الاسم متسجلش، جرّب تاني.";
+  }
+  $("send").disabled=false;
+};
+
+if(ready) load();
+else{
+  $("send").disabled=true;
+  $("msg").textContent="الموقع لسه مش متوصل بقاعدة البيانات.";
+}
+</script>
+</body>
+</html>
